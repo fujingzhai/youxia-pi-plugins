@@ -12,9 +12,9 @@ const jiti = createJiti(import.meta.url, {moduleCache:false, alias:{'@earendil-w
 const { initTheme } = await import(pathToFileURL(path.join(root,'dist/modes/interactive/theme/theme.js')));
 initTheme('dark', false);
 const { visibleWidth } = await import(pathToFileURL(tuiPath));
-const {buildTurns, matchingTurns, visibleText} = await jiti.import('./extensions/model.ts');
+const {buildTurns, appendTurns, matchingTurns, visibleText} = await jiti.import('./extensions/model.ts');
 const {collectUserMessages, collectPromptOffsets, matchUserMessage, offsetOf, offsetByLayout, jumpToTranscript, findTranscriptScrollView} = await jiti.import('./extensions/jump.ts');
-const {computeRail, chevronTarget, hitTest, viewportState, wrapPreview, MIN_TURNS, OutlineRail} = await jiti.import('./extensions/rail.ts');
+const {computeRail, chevronTarget, hitTest, viewportState, wrapPreview, MIN_TURNS, OutlineRail, HoverPopup} = await jiti.import('./extensions/rail.ts');
 const theme = (await import(pathToFileURL(path.join(root,'dist/modes/interactive/theme/theme.js')))).theme;
 
 const user = (id, text) => ({type:'message',id,message:{role:'user',content:text}});
@@ -232,4 +232,82 @@ assert.equal(indexMod.capturingOverlayVisible({
   overlayStack: [{ options: {}, hidden: false }],
   isOverlayVisible: (o) => !o.hidden,
 }), true);
+// 极端轮次：轨不溢出，只开窗
+for (const n of [100, 5000]) {
+  const huge = computeRail(40, n, {active:n-2, atBottom:false}, 40);
+  assert.equal(huge.windowEnd - huge.windowStart, 37);
+  assert.deepEqual([huge.upY, huge.downY], [0, 38]);
+  const hugeBottom = computeRail(40, n, {active:n-1, atBottom:true}, 40);
+  assert.equal(hugeBottom.windowEnd, n);
+  assert.ok(computeRail(3, n, {active:0, atBottom:false}).downY < 3);
+}
+// 大量重复提问：第 k 次出现对应第 k 条，线性匹配不再逐条扫全表
+const manyEntries = [];
+for (let i = 0; i < 300; i++) manyEntries.push(user(`m${i}`, i % 3 === 0 ? '继续' : `第${i}问`));
+const manyTurns = buildTurns(manyEntries);
+assert.equal(manyTurns.length, 300);
+const manyUsers = manyTurns.map(t => fakeUser(t.prompt, `U:${t.prompt}`));
+const manyLines = [];
+const manyChildren = [];
+manyTurns.forEach((t, i) => {
+  manyChildren.push(manyUsers[i]);
+  const a = {render: () => [`A${i}`]};
+  manyChildren.push(a);
+  manyLines.push(`U:${t.prompt}`, `A${i}`);
+});
+const manyDoc = {children: manyChildren, render: () => manyLines};
+const manyYs = [];
+assert.deepEqual(collectPromptOffsets(manyDoc, manyTurns, 80, manyYs), manyTurns.map((_, i) => i * 2));
+assert.ok(manyYs.every(h => h === 1));
+assert.equal(matchUserMessage(manyUsers, manyTurns[297], manyTurns), manyUsers[297]);
+
+// 提问偏移按内容缓存：滚动/悬停不重算，内容高度变了才重算
+let docRenders = 0;
+const cacheDoc = {children:[u1, {lastMessage:{}, render:()=>['A1']}, u2], render(){ docRenders++; return ['hdr','U1','A1','U2']; }};
+const cacheSv = {primary:true, child:cacheDoc, getContentWidth:w=>w, viewportHeight:20, scrollTop:0, contentHeight:4, scrollTo(){}};
+const cacheTui = {mode:'fullscreen', terminal:{rows:24, columns:80}, layoutRoot:{children:[cacheSv]}, requestRender(){}};
+const cacheRail = new OutlineRail(cacheTui, theme, () => turns, () => {}, () => {});
+cacheRail.render(2);
+const firstRenders = docRenders;
+cacheRail.render(2);
+assert.equal(docRenders, firstRenders);
+cacheSv.scrollTop = 1;
+cacheRail.render(2);
+assert.equal(docRenders, firstRenders);
+assert.equal(cacheRail.offsetOf(0), 1);
+cacheSv.contentHeight = 5;
+assert.equal(cacheRail.offsetOf(0), undefined);
+cacheRail.render(2);
+assert.ok(docRenders > firstRenders);
+// 点击时带缓存行号，不再渲染整段会话
+let yJump;
+const noRenderSv = {primary:true, child:{render(){ throw new Error('should not render'); }}, getContentWidth:w=>w, scrollTo(y){ yJump = y; }};
+assert.equal(jumpToTranscript({mode:'fullscreen', layoutRoot:{children:[noRenderSv]}, terminal:{columns:80}, requestRender(){}}, turns[0], turns, 7), 'ok');
+assert.equal(yJump, 7);
+
+// 悬停卡带轮次坐标与窗口隐藏量
+const hp = new HoverPopup(theme);
+hp.meta = '第 12 / 345 轮';
+hp.note = '上隐 11 轮 · 下隐 300 轮';
+hp.preview = '测试提问';
+const hpText = hp.render(24).join('\n');
+assert.ok(hpText.includes('第 12 / 345 轮'));
+assert.ok(hpText.includes('上隐 11 轮'));
+// 悬停 ▲/▼ 也拿到目标轮
+const u3 = fakeUser('[图片]', 'U3');
+const arrowDoc = {children:[u1, {render:()=>['A1']}, u2, {render:()=>['A2']}, u3], render:()=>['hdr','U1','A1','U2','A2','U3']};
+const arrowSv = {primary:true, child:arrowDoc, getContentWidth:w=>w, viewportHeight:20, scrollTop:3, contentHeight:6, scrollTo(){}};
+const arrowTui = {...tui, layoutRoot:{children:[arrowSv]}};
+const arrowHover = [];
+const arrowRail = new OutlineRail(arrowTui, theme, () => turns, (hit, turn) => arrowHover.push([hit?.kind, turn?.id]), () => {});
+arrowRail.render(2);
+arrowRail.handleMouse({type:'move', x:1, y:arrowRail.geometry.downY});
+assert.deepEqual(arrowHover.at(-1), ['down', 'c']);
+arrowRail.handleMouse({type:'move', x:1, y:arrowRail.geometry.upY});
+assert.deepEqual(arrowHover.at(-1), ['up', 'a']);
+// 增量追加提问
+const grown = appendTurns(buildTurns(entries.slice(0, 2)).slice(), entries.slice(2));
+assert.equal(grown.length, 3);
+assert.equal(grown[2].title, '[图片]');
+assert.equal('answers' in grown[0], false);
 console.log('PASS: rail geometry, hover wrap, jump-to-transcript, no /outline, cc overlay compat');

@@ -21,30 +21,45 @@ export function collectUserMessages(root: any): any[] {
   return out;
 }
 
-/** 预先规范化全部提问，返回按 turn 取组件的函数；每帧都要跑，避免 O(轮数²) 次正则清洗 */
-function userMatcher(users: any[], turns: Turn[]): (turn: Turn) => any | undefined {
+/** 预先规范化全部提问，返回按 turn 取组件下标的函数；每帧都要跑，避免 O(轮数²) 次正则清洗和逐条比对。
+ *  提问按文档顺序排列，同一个 key 的第 n 次出现就对应第 n 条同文提问，用一次计数即可定位。 */
+function userIndexMatcher(users: any[], turns: Turn[]): (turn: Turn) => number {
   const key = (s: string) => norm(s === "[空消息]" ? "" : s);
-  const userKeys = users.map(u => norm(u.text));
-  const userKeysNoSpace = userKeys.map(k => k.replace(/ /g, ""));
+  const exact = new Map<string, number[]>();
+  const tight = new Map<string, number[]>();
+  const add = (m: Map<string, number[]>, k: string, i: number) => {
+    const list = m.get(k);
+    if (list) list.push(i);
+    else m.set(k, [i]);
+  };
+  for (let i = 0; i < users.length; i++) {
+    const k = key(users[i].text);
+    add(exact, k, i);
+    add(tight, k.replace(/ /g, ""), i);
+  }
   const turnKeys = turns.map(t => key(t.prompt));
+  // 每条 turn 在“同文提问”里是第几次出现；一次遍历算完，替代原来每条各数一遍前缀。
+  const occurrence = new Array<number>(turns.length);
+  const counts = new Map<string, number>();
+  for (let t = 0; t < turns.length; t++) {
+    const k = turnKeys[t]!;
+    const n = counts.get(k) ?? 0;
+    occurrence[t] = n;
+    counts.set(k, n + 1);
+  }
   return (turn) => {
-    const prompt = key(turn.prompt);
-    const promptNoSpace = prompt.replace(/ /g, "");
-    const hits: any[] = [];
-    for (let i = 0; i < users.length; i++) {
-      if (userKeys[i] === prompt || userKeysNoSpace[i] === promptNoSpace) hits.push(users[i]);
-    }
-    if (hits.length) {
-      let prev = 0;
-      for (let i = 0; i < Math.min(turn.ordinal - 1, turnKeys.length); i++) if (turnKeys[i] === prompt) prev++;
-      return hits[Math.min(prev, hits.length - 1)];
-    }
-    return users[turn.ordinal - 1];
+    const t = Math.max(0, turn.ordinal - 1);
+    const k = turnKeys[t] ?? key(turn.prompt);
+    const hits = exact.get(k) ?? tight.get(k.replace(/ /g, ""));
+    if (hits?.length) return hits[Math.min(occurrence[t] ?? 0, hits.length - 1)]!;
+    const fallback = turn.ordinal - 1;
+    return fallback >= 0 && fallback < users.length ? fallback : -1;
   };
 }
 
 export function matchUserMessage(users: any[], turn: Turn, turns: Turn[]): any | undefined {
-  return userMatcher(users, turns)(turn);
+  const idx = userIndexMatcher(users, turns)(turn);
+  return idx >= 0 ? users[idx] : undefined;
 }
 
 /** 一次遍历算出各组件的布局行偏移，供文本锚点失效时兜底；避免每条提问各走一遍组件树。 */
@@ -91,21 +106,28 @@ export function collectPromptOffsets(doc: any, turns: Turn[], width: number, hei
     if (list) list.push(i);
     else rows.set(line, [i]);
   }
-  const match = userMatcher(users, turns);
+  // 同一首行的第 k 次出现就是该用户消息（用户消息带底色/OSC 标记，不会和正文撞行）。
+  const needleRank = new Array<number>(users.length).fill(0);
+  const seen = new Map<string, number>();
+  for (let i = 0; i < users.length; i++) {
+    const needle = needles[i];
+    if (!needle) continue;
+    const rank = seen.get(needle) ?? 0;
+    needleRank[i] = rank;
+    seen.set(needle, rank + 1);
+  }
+  const match = userIndexMatcher(users, turns);
   let byLayout: Map<any, number> | undefined;
   return turns.map((turn, t) => {
-    const target = match(turn);
-    const idx = users.indexOf(target);
+    const idx = match(turn);
     if (heights) heights[t] = Math.max(1, idx < 0 ? 1 : rendered[idx]!.length);
     const needle = idx < 0 ? undefined : needles[idx];
     if (needle) {
-      let skip = 0;
-      for (let i = 0; i < idx; i++) if (needles[i] === needle) skip++;
-      const byText = rows.get(needle)?.[skip];
+      const byText = rows.get(needle)?.[needleRank[idx]!];
       if (byText !== undefined) return byText;
     }
     byLayout ??= layoutOffsets(doc, width);
-    return (target ? byLayout.get(target) : undefined) ?? 0;
+    return (idx >= 0 ? byLayout.get(users[idx]) : undefined) ?? 0;
   });
 }
 
@@ -160,11 +182,18 @@ export function findTranscriptScrollView(tui: any): any | undefined {
   return undefined;
 }
 
-export function jumpToTranscript(tui: any, turn: Turn, turns: Turn[]): JumpResult {
+export function jumpToTranscript(tui: any, turn: Turn, turns: Turn[], knownY?: number): JumpResult {
   if (tui?.mode !== "fullscreen") return "need-fullscreen";
   const sv = findTranscriptScrollView(tui);
-  const doc = sv?.child;
-  if (!sv || !doc) return "miss";
+  if (!sv) return "miss";
+  // 轨缓存给出的行号已经对应本帧内容，省掉整段会话重渲染 + 全量匹配。
+  if (knownY !== undefined && Number.isFinite(knownY)) {
+    sv.scrollTo(knownY, { disableFollow: true });
+    tui.requestRender?.();
+    return "ok";
+  }
+  const doc = sv.child;
+  if (!doc) return "miss";
   const width = Math.max(1, sv.getContentWidth(tui.terminal?.columns ?? 80));
   const target = matchUserMessage(collectUserMessages(doc), turn, turns);
   if (!target) return "miss";

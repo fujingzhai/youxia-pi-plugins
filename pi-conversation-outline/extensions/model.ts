@@ -1,6 +1,6 @@
 // Original implementation, inspired by Grok Build's per-prompt timeline.
 // No tool results, reasoning blocks, API calls, or session mutations.
-export interface Turn { id: string; ordinal: number; title: string; prompt: string; answers: string[] }
+export interface Turn { id: string; ordinal: number; title: string; prompt: string }
 
 export function clean(text: string): string {
   // Strip terminal control sequences from untrusted conversation text.
@@ -14,23 +14,22 @@ export function visibleText(content: unknown): string {
   return content.flatMap(b => b?.type === "text" && typeof b.text === "string" ? [clean(b.text)]
     : b?.type === "image" ? ["[图片]"] : []).join("\n\n");
 }
-export function buildTurns(entries: readonly any[]): Turn[] {
-  const turns: Turn[] = [];
+/** 追加新条目里的提问；只存提问本身，回答正文不进内存（没有消费者，长会话会白占一大份）。 */
+export function appendTurns(turns: Turn[], entries: readonly any[]): Turn[] {
   for (const e of entries) {
     if (e.type !== "message") continue;
     const m = e.message;
-    if (m?.role === "user") {
-      const prompt = visibleText(m.content) || "[空消息]";
-      const first = prompt.split("\n").find(s => s.trim())?.trim() || "[空消息]";
-      const chars = Array.from(first);
-      turns.push({ id: e.id, ordinal: turns.length + 1,
-        title: chars.slice(0, 120).join("") + (chars.length > 120 ? "…" : ""), prompt, answers: [] });
-    } else if (m?.role === "assistant" && turns.length) {
-      const text = visibleText(m.content);
-      if (text.trim()) turns[turns.length - 1].answers.push(text);
-    }
+    if (m?.role !== "user") continue;
+    const prompt = visibleText(m.content) || "[空消息]";
+    const first = prompt.split("\n").find(s => s.trim())?.trim() || "[空消息]";
+    const chars = Array.from(first);
+    turns.push({ id: e.id, ordinal: turns.length + 1,
+      title: chars.slice(0, 120).join("") + (chars.length > 120 ? "…" : ""), prompt });
   }
   return turns;
+}
+export function buildTurns(entries: readonly any[]): Turn[] {
+  return appendTurns([], entries);
 }
 export function matchingTurns(turns: Turn[], query: string): Turn[] {
   const q = query.trim().normalize("NFKC").toLocaleLowerCase();

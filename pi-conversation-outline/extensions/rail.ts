@@ -137,12 +137,18 @@ export function wrapPreview(text: string, width: number): string[] {
 
 export class HoverPopup {
   preview = "";
+  /** 顶行：轮次坐标，如「第 12 / 345 轮」 */
+  meta = "";
+  /** 第二行：窗口外的隐藏量 */
+  note = "";
   constructor(private theme: Theme) {}
   invalidate() {}
   render(width: number): string[] {
     const th = this.theme;
     const inner = Math.max(4, width - 2);
     const textW = inner - 2;
+    const meta = this.meta.trim();
+    const note = this.note.trim();
     const body = wrapPreview(this.preview, textW);
     const lines = body.length ? body : [" "];
     const edge = (s: string) => th.fg("border", s);
@@ -150,8 +156,11 @@ export class HoverPopup {
       const clipped = truncateToWidth(s, textW, "");
       return clipped + " ".repeat(Math.max(0, textW - visibleWidth(clipped)));
     };
+    const row = (s: string, color: "dim" | "text") => edge("│") + " " + th.fg(color, fit(truncateToWidth(s, textW, "…"))) + " " + edge("│");
     return [
       edge(`╭${"─".repeat(inner)}╮`),
+      ...(meta ? [row(meta, "dim")] : []),
+      ...(note ? [row(note, "dim")] : []),
       ...lines.map(line => edge("│") + " " + th.fg("text", fit(line)) + " " + edge("│")),
       edge(`╰${"─".repeat(inner)}╯`),
     ];
@@ -164,14 +173,33 @@ export class OutlineRail {
   /** 最近一次贴底时的视口高度；滚离底部后沿用，换终端尺寸才作废 */
   private refHeight = 0;
   private refKey = "";
+  /** 提问偏移只依赖内容与宽度，滚动/悬停时不必重算整段会话 */
+  private cacheTurns?: Turn[];
+  private cacheWidth = -1;
+  private cacheHeight = -1;
+  private cacheYs: number[] = [];
+  private cacheHeights: number[] = [];
   constructor(
     private tui: TUI,
     private theme: Theme,
     private getTurns: () => Turn[],
     private onHover: (hit: TimelineHit | undefined, turn?: Turn) => void,
-    private onJump: (turn: Turn, turns: Turn[]) => void,
+    private onJump: (turn: Turn, turns: Turn[], y?: number) => void,
   ) {}
-  invalidate() {}
+  invalidate() {
+    this.cacheTurns = undefined;
+    this.cacheHeight = -1;
+  }
+  /** 本帧缓存仍可信时直接给出该轮在内容里的行号，点击跳转就不用再渲染整段会话。 */
+  offsetOf(turnIndex: number): number | undefined {
+    const sv = findTranscriptScrollView(this.tui);
+    if (!sv?.child || this.cacheTurns !== this.getTurns()) return undefined;
+    const termW = this.tui.terminal?.columns ?? 80;
+    const width = Math.max(1, sv.getContentWidth?.(termW) ?? termW);
+    if (this.cacheWidth !== width || this.cacheHeight !== (sv.contentHeight ?? 0)) return undefined;
+    const y = this.cacheYs[turnIndex];
+    return y === undefined ? undefined : y;
+  }
   clearHover() {
     if (!this.hovered) return false;
     this.hovered = undefined;
@@ -185,7 +213,10 @@ export class OutlineRail {
       if (hitKey(hit) === hitKey(this.hovered)) return undefined;
       this.hovered = hit;
       const turns = this.getTurns();
-      const turn = hit?.kind === "tick" ? turns[hit.turn] : undefined;
+      let turn: Turn | undefined;
+      if (hit?.kind === "tick") turn = turns[hit.turn];
+      else if (hit?.kind === "up") turn = this.geometry?.upTarget === undefined ? undefined : turns[this.geometry.upTarget];
+      else if (hit?.kind === "down") turn = this.geometry?.downTarget === undefined ? undefined : turns[this.geometry.downTarget];
       this.onHover(hit, turn);
       return { handled: true, render: true };
     }
@@ -193,7 +224,7 @@ export class OutlineRail {
       const target = this.geometry ? chevronTarget(this.geometry, hit) : undefined;
       const turns = this.getTurns();
       if (target === undefined || !turns[target]) return undefined;
-      this.onJump(turns[target], turns);
+      this.onJump(turns[target], turns, this.offsetOf(target));
       return { handled: true, render: true };
     }
     return undefined;
@@ -215,8 +246,20 @@ export class OutlineRail {
     const termW = this.tui.terminal?.columns ?? 80;
     const contentWidth = Math.max(1, sv.getContentWidth?.(termW) ?? termW);
     const promptHeights: number[] = [];
-    const promptYs = sv.child ? collectPromptOffsets(sv.child, turns, contentWidth, promptHeights) : turns.map(() => 0);
-    const vp = viewportState(sv.scrollTop ?? 0, sv.contentHeight ?? 0, height, promptYs, turns.length, promptHeights);
+    let promptYs: number[];
+    const contentHeight = sv.contentHeight ?? 0;
+    if (sv.child && this.cacheTurns === turns && this.cacheWidth === contentWidth && this.cacheHeight === contentHeight) {
+      promptYs = this.cacheYs;
+      promptHeights.push(...this.cacheHeights);
+    } else {
+      promptYs = sv.child ? collectPromptOffsets(sv.child, turns, contentWidth, promptHeights) : turns.map(() => 0);
+      this.cacheTurns = turns;
+      this.cacheWidth = contentWidth;
+      this.cacheHeight = contentHeight;
+      this.cacheYs = promptYs;
+      this.cacheHeights = promptHeights.slice();
+    }
+    const vp = viewportState(sv.scrollTop ?? 0, contentHeight, height, promptYs, turns.length, promptHeights);
     const key = `${termW}x${this.tui.terminal?.rows ?? 0}`;
     // 贴底判据与 cc 显示按钮的判据一致（isFollowingEnd），贴底时按钮不在，此刻的视口就是基准
     if (key !== this.refKey || !this.refHeight || (sv.isFollowingEnd ?? vp.atBottom)) {
@@ -264,6 +307,6 @@ export function unpatchGutter(sv: any) {
   delete sv[GUTTER];
 }
 
-export function jumpTurn(tui: TUI, turn: Turn, turns: Turn[]) {
-  return jumpToTranscript(tui, turn, turns);
+export function jumpTurn(tui: TUI, turn: Turn, turns: Turn[], y?: number) {
+  return jumpToTranscript(tui, turn, turns, y);
 }

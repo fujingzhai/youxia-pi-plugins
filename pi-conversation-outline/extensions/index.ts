@@ -1,7 +1,7 @@
 import { ToolExecutionComponent, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth, type OverlayHandle, type OverlayOptions, type TUI } from "@earendil-works/pi-tui";
 import { findTranscriptScrollView } from "./jump.ts";
-import { buildTurns, type Turn } from "./model.ts";
+import { appendTurns, buildTurns, type Turn } from "./model.ts";
 import {
   HoverPopup, MIN_TERMINAL_WIDTH, MIN_TURNS, OutlineRail, RAIL_WIDTH,
   jumpTurn, unpatchGutter, wrapPreview, type TimelineHit,
@@ -115,21 +115,32 @@ function hidePopup(tui?: TUI) {
   tui?.requestRender?.();
 }
 
-function placePopup(tui: TUI, hit: TimelineHit | undefined, title?: string) {
-  if (hit?.kind !== "tick" || !title || !railRef?.geometry) {
+function placePopup(tui: TUI, hit: TimelineHit | undefined, turn?: Turn, total = 0) {
+  if (!hit || !turn || !railRef?.geometry) {
     hidePopup(tui);
     return;
   }
   const bounds = railHandle?.getBounds?.();
   if (!bounds) return;
+  const geo = railRef.geometry;
   const maxText = Math.max(16, Math.min(32, Math.floor((tui.terminal.columns - RAIL_WIDTH) / 2)));
-  const lines = wrapPreview(title, maxText);
-  const textW = Math.max(1, ...lines.map(visibleWidth));
+  const meta = `${hit.kind === "up" ? "↑ " : hit.kind === "down" ? "↓ " : ""}第 ${turn.ordinal} / ${total} 轮`;
+  // 窗口外的轮次不画在轨上，悬停时用一行小字告诉你被藏了多少，平时不占地方。
+  const above = geo.windowStart;
+  const below = Math.max(0, total - geo.windowEnd);
+  const note = [above ? `上隐 ${above} 轮` : "", below ? `下隐 ${below} 轮` : ""].filter(Boolean).join(" · ");
+  const body = wrapPreview(turn.title, maxText);
+  const metaLines = wrapPreview(meta, maxText);
+  const noteLines = note ? wrapPreview(note, maxText) : [];
+  const textW = Math.max(1, ...body.map(visibleWidth), ...metaLines.map(visibleWidth), ...noteLines.map(visibleWidth));
   const cardW = Math.min(Math.max(8, tui.terminal.columns - RAIL_WIDTH - 1), textW + 4);
-  const cardH = (lines.length || 1) + 2;
-  const tickY = bounds.row + railRef.geometry.ticksY + (hit.turn - railRef.geometry.windowStart);
+  const cardH = (body.length || 1) + metaLines.length + noteLines.length + 2;
+  const relY = hit.kind === "tick" ? geo.ticksY + (hit.turn - geo.windowStart) : hit.kind === "up" ? geo.upY : geo.downY;
+  const tickY = bounds.row + relY;
   if (!popup || !popupOpts) return;
-  popup.preview = title;
+  popup.meta = meta;
+  popup.note = note;
+  popup.preview = turn.title;
   popupOpts.width = cardW;
   popupOpts.col = Math.max(0, bounds.col - cardW - 1);
   popupOpts.row = Math.max(bounds.row, Math.min(tickY - Math.floor(cardH / 2), bounds.row + bounds.height - cardH));
@@ -185,18 +196,23 @@ async function grabTui(ctx: ExtensionContext): Promise<{ tui: TUI; theme: Theme 
   return got;
 }
 
-/** 提问列表按叶子节点缓存：visible() 与 render() 每帧都要，分支不变就不重扫整条会话 */
+/** 提问列表按叶子节点缓存：分支只追加时只扫新增条目，改写（压缩、回退、分叉）才全量重建。 */
 function turnsReader(ctx: ExtensionContext): () => Turn[] {
-  let leaf: string | null | undefined;
+  let seenIds: string[] = [];
   let cached: Turn[] = [];
-  let primed = false;
   return () => {
-    const id = ctx.sessionManager.getLeafId();
-    if (!primed || id !== leaf) {
-      cached = buildTurns(ctx.sessionManager.getBranch());
-      leaf = id;
-      primed = true;
+    const branch = ctx.sessionManager.getBranch();
+    let same = 0;
+    const max = Math.min(seenIds.length, branch.length);
+    while (same < max && seenIds[same] === branch[same]?.id) same++;
+    if (same === seenIds.length && branch.length >= seenIds.length) {
+      if (branch.length > seenIds.length) {
+        cached = appendTurns(cached.slice(), branch.slice(seenIds.length));
+      }
+    } else {
+      cached = buildTurns(branch);
     }
+    seenIds = branch.map(e => e.id);
     return cached;
   };
 }
@@ -212,10 +228,10 @@ async function openRail(ctx: ExtensionContext) {
     const turns = turnsReader(ctx);
     popup = new HoverPopup(theme);
     const rail = new OutlineRail(tui, theme, turns, (hit, turn) => {
-      placePopup(tui, hit, turn?.title);
-    }, (turn, all) => {
+      placePopup(tui, hit, turn, turns().length);
+    }, (turn, all, y) => {
       hidePopup(tui);
-      const result = jumpTurn(tui, turn, all);
+      const result = jumpTurn(tui, turn, all, y);
       if (result === "need-fullscreen") ctx.ui.notify("跳转需要 fullscreen。", "warning");
       else if (result === "miss") ctx.ui.notify("未能定位该条提问。", "warning");
     });
