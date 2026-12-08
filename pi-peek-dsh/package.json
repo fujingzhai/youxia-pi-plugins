@@ -1,0 +1,43 @@
+{
+  "name": "pi-peek-dsh",
+  "version": "0.1.0",
+  "description": "DSH-style compact cards for Pi: folded tool calls and thinking blocks become two-line previews with live timing. Click to expand into the native view.",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "tui",
+    "tool-cards",
+    "thinking",
+    "timer",
+    "dsh"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "extensions",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "test": "node test.mjs"
+  },
+  "pi": {
+    "extensions": [
+      "./extensions/index.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fujingzhai/youxia-pi-plugins.git",
+    "directory": "pi-peek-dsh"
+  },
+  "bugs": {
+    "url": "https://github.com/fujingzhai/youxia-pi-plugins/issues"
+  },
+  "homepage": "https://github.com/fujingzhai/youxia-pi-plugins/tree/main/pi-peek-dsh#readme"
+}
