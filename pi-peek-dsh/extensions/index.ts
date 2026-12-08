@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { basename, isAbsolute, relative, sep } from "node:path";
+import { isAbsolute, relative, sep } from "node:path";
 import { ToolExecutionComponent, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
 import { Text, replaceControlCharacters, stripTerminalSequences, truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
 
@@ -167,7 +167,12 @@ function compactLines(row: Card, width: number, theme: Theme, starts: Map<string
 	const remaining = Math.max(0, available - visibleWidth(title));
 	let subject = detail;
 	if (["read", "write", "edit", "ls"].includes(row.toolName) && !row.result?.isError &&
-		detail.includes(sep) && visibleWidth(detail) + 1 > remaining) subject = "…/" + basename(detail);
+		visibleWidth(detail) + 1 > remaining) {
+		// Tool arguments may use either separator on Windows, so do not rely on path.sep here.
+		const trimmed = detail.replace(/[\\/]+$/, "");
+		const cut = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+		if (cut >= 0) subject = "…" + trimmed.slice(cut);
+	}
 	const tail = clip(subject ? " " + subject : "", remaining, true);
 	const bg = cardBg(row);
 	const line1 = theme.fg("toolTitle", theme.bold(title)) + theme.fg("toolTitle", tail);

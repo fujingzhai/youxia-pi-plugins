@@ -200,7 +200,11 @@ try {
 	assert.ok(!two(read)[0].endsWith("…"));
 	assert.equal(click(read, 0), undefined);
 	for (const width of [0, 1, 2, 13, 24, 38, 80, 150]) two(read, width);
-	assert.match(two(read, 27)[0], /文件😀\.md/);
+	assert.match(two(read, 27)[0], /…\/文件😀\.md/);
+	// Windows 风格的反斜杠路径也只留文件名，不依赖本机 path.sep。
+	const winRead = card("read", { path: "C:\\很长的目录\\资料\\文件😀.md" });
+	winRead.updateResult(result("完整的读取结果"));
+	assert.match(two(winRead, 27)[0], /…\\文件😀\.md/);
 	assert.equal(click(read, 0, 80, "drag"), undefined);
 	assert.equal(click(read, 0, 80, "click", "right"), undefined);
 	for (const y of [1, 2]) {
