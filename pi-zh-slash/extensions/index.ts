@@ -48,6 +48,7 @@ export const DEFAULT_ALIASES: Record<string, string[]> = {
   exit: ["退出程序", "结束"],
   outline: ["大纲"],
   usage: ["用量", "额度", "余额"],
+  context: ["上下文", "上下文用量"],
 };
 
 type AliasMap = Map<string, string[]>;

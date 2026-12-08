@@ -1,0 +1,50 @@
+name: 发布
+
+# 推送 <插件名>@<版本> 标签即发布对应子目录到 npm（Trusted Publishing，不用令牌）。
+on:
+  push:
+    tags: ['pi-*@*']
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - name: 由标签定位插件并核对版本
+        id: tag
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          name="${tag%@*}"
+          version="${tag##*@}"
+          test -f "$name/package.json" || { echo "::error::没有子目录 $name"; exit 1; }
+          actual="$(node -p "require('./$name/package.json').version")"
+          pkg="$(node -p "require('./$name/package.json').name")"
+          test "$pkg" = "$name" || { echo "::error::包名 $pkg 与目录 $name 不符"; exit 1; }
+          test "$actual" = "$version" || { echo "::error::标签版本 $version 与 package.json 的 $actual 不符"; exit 1; }
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$name@$version 已在 npm 上，跳过发布"
+          fi
+      - name: 安装最新版 Pi
+        if: steps.tag.outputs.exists != 'true'
+        run: npm install --global @earendil-works/pi-coding-agent
+      - name: 测试
+        if: steps.tag.outputs.exists != 'true'
+        working-directory: ${{ steps.tag.outputs.name }}
+        run: npm test
+      - name: 发布到 npm
+        if: steps.tag.outputs.exists != 'true'
+        working-directory: ${{ steps.tag.outputs.name }}
+        run: npm publish

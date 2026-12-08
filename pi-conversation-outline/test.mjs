@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
-const root = process.env.PI_AGENT_ROOT || path.join(execFileSync('npm', ['root', '-g'], {encoding:'utf8'}).trim(), '@earendil-works/pi-coding-agent');
+const root = process.env.PI_AGENT_ROOT || path.join(execFileSync('npm', ['root', '-g'], { encoding: 'utf8', shell: process.platform === 'win32' }).trim(), '@earendil-works/pi-coding-agent');
 const require = createRequire(path.join(root, 'package.json'));
 const { createJiti } = require('jiti');
 const agent = path.join(root, 'dist/index.js');

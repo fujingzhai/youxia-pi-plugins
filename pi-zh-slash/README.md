@@ -12,13 +12,11 @@
 pi install npm:pi-zh-slash
 ```
 
-或：
-
-```bash
-pi install git:github.com/fujingzhai/pi-zh-slash
-```
-
 装完 `/reload` 或新开会话。
+
+### 检查更新
+
+Pi 启动时会检查用 `npm:pi-zh-slash`（不带版本号）安装的插件，有新版时提示「Package Updates Available」。运行 `pi update npm:pi-zh-slash`（或 `pi update --extensions` 更新全部），重开 Pi 后会在「Extension Updates」里显示本插件的[变更记录](CHANGELOG.md)。写了版本号的安装（如 `npm:pi-zh-slash@<版本>`）是固定版本，不检查也不更新。自定义别名文件在 `~/.pi/agent/` 下，更新不会动它。
 
 ## 用法
 
@@ -76,8 +74,9 @@ pi install git:github.com/fujingzhai/pi-zh-slash
 | exit | 退出程序、结束 |
 | outline | 大纲 |
 | usage | 用量、额度、余额 |
+| context | 上下文、上下文用量 |
 
-后四条是常见社区扩展；没装对应扩展时不会出现在补全里。
+后五条是常见社区扩展；没装对应扩展时不会出现在补全里。
 
 ## 开发
 

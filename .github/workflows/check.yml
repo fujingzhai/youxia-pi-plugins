@@ -1,0 +1,30 @@
+name: 检查
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Node 24 · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # 测试加载全局安装的 Pi，与本地开发环境一致。
+      - name: 安装最新版 Pi
+        run: npm install --global @earendil-works/pi-coding-agent
+      - name: 校验清单、文档、测试及打包内容
+        run: npm run check

@@ -1,0 +1,12 @@
+{
+  "name": "youxia-pi-plugins",
+  "private": true,
+  "type": "module",
+  "description": "独立安装、独立版本的 Pi 插件合集维护入口。",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "test": "node pi-conversation-outline/test.mjs && node pi-peek-dsh/test.mjs && node pi-zh-slash/test.mjs"
+  },
+  "license": "MIT"
+}

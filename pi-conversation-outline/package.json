@@ -1,6 +1,6 @@
 {
   "name": "pi-conversation-outline",
-  "version": "0.2.11",
+  "version": "0.2.12",
   "description": "Fullscreen conversation outline rail for Pi: per-prompt ticks, hover preview, click to jump. Does not change session context.",
   "keywords": [
     "pi-package",
@@ -16,7 +16,8 @@
   "files": [
     "extensions",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "test": "node test.mjs"
@@ -32,10 +33,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/fujingzhai/pi-conversation-outline.git"
+    "url": "git+https://github.com/fujingzhai/youxia-pi-plugins.git",
+    "directory": "pi-conversation-outline"
   },
   "bugs": {
-    "url": "https://github.com/fujingzhai/pi-conversation-outline/issues"
+    "url": "https://github.com/fujingzhai/youxia-pi-plugins/issues"
   },
-  "homepage": "https://github.com/fujingzhai/pi-conversation-outline#readme"
+  "homepage": "https://github.com/fujingzhai/youxia-pi-plugins/tree/main/pi-conversation-outline#readme"
 }

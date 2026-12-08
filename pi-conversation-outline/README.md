@@ -10,13 +10,11 @@ A Grok Build–style outline rail for [Pi](https://pi.dev): one tick per user pr
 pi install npm:pi-conversation-outline
 ```
 
-或：
-
-```bash
-pi install git:github.com/fujingzhai/pi-conversation-outline
-```
-
 需要 `tuiMode: "fullscreen"`（Pi 当前默认已是）。装完 `/reload` 或新开会话。
+
+### 检查更新
+
+Pi 启动时会检查用 `npm:pi-conversation-outline`（不带版本号）安装的插件，有新版时提示「Package Updates Available」。运行 `pi update npm:pi-conversation-outline`（或 `pi update --extensions` 更新全部），重开 Pi 后会在「Extension Updates」里显示本插件的[变更记录](CHANGELOG.md)。写了版本号的安装（如 `npm:pi-conversation-outline@<版本>`）是固定版本，不检查也不更新。本插件没有数据文件。
 
 ## 用法
 
