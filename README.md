@@ -6,9 +6,9 @@
 
 | 插件 | 当前版本 | 作用 |
 |---|---|---|
-| [pi-conversation-outline](pi-conversation-outline) | 0.2.12 | 全屏对话区右侧的大纲轨：每轮提问一根刻度，悬停预览，点击跳回原对话 |
-| [pi-peek-dsh](pi-peek-dsh) | 0.1.0 | 仿 DSH 的两行卡片：折叠的工具卡和思考块只显示做了什么、用了多久，点击展开原生视图 |
-| [pi-zh-slash](pi-zh-slash) | 0.1.3 | 用顿号「、」打 Pi 命令：`、设置` → `/settings`，补全显示中文别名 |
+| [pi-conversation-outline](pi-conversation-outline) | 0.2.13 | 全屏对话区右侧的大纲轨：每轮提问一根刻度，悬停预览，点击跳回原对话 |
+| [pi-peek-dsh](pi-peek-dsh) | 0.1.1 | 仿 DSH 的两行卡片：折叠的工具卡和思考块只显示做了什么、用了多久，点击展开原生视图 |
+| [pi-zh-slash](pi-zh-slash) | 0.1.4 | 用顿号「、」打 Pi 命令：`、设置` → `/settings`，补全显示中文别名 |
 
 用法、兼容范围与限制见各插件目录。
 
@@ -39,9 +39,9 @@ pi install npm:pi-zh-slash
 写上版本号即固定在该版本，Pi 不再检查更新：
 
 ```sh
-pi install npm:pi-conversation-outline@0.2.12
-pi install npm:pi-peek-dsh@0.1.0
-pi install npm:pi-zh-slash@0.1.3
+pi install npm:pi-conversation-outline@0.2.13
+pi install npm:pi-peek-dsh@0.1.1
+pi install npm:pi-zh-slash@0.1.4
 ```
 
 ### 本地链接（开发／定制）

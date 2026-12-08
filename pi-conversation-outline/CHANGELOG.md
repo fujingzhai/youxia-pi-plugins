@@ -1,5 +1,9 @@
 # 变更记录
 
+## [0.2.13] - 2026-12-08
+
+- 改由合集仓库的 GitHub Actions 经 Trusted Publishing 发布，npm 页面附来源证明；功能无改动。
+
 ## [0.2.12] - 2026-12-08
 
 - 仓库迁入 [youxia-pi-plugins](https://github.com/fujingzhai/youxia-pi-plugins) 合集，npm 包名与安装方式不变；功能无改动。
