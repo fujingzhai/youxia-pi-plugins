@@ -21,7 +21,7 @@
 2. 同步插件 `CHANGELOG.md`、根 README 的版本表与固定版本安装串。
 3. 运行 `npm run check`，审查 `git diff`，确认无个人配置、会话、密钥或生成文件。
 4. 提交并推送 `main`，确认「检查」通过。
-5. 为变化的插件打 `<插件名>@<版本>` 注释标签并推送。「发布」工作流按标签找到子目录，核对版本、跑该插件测试，用 npm Trusted Publishing 发布（不用令牌，自动附来源证明）；该版本已在 npm 上则跳过。不移动已发布的标签，修复时发新版本。
+5. 为变化的插件打 `<插件名>@<版本>` 注释标签并推送。「发布」工作流按标签找到子目录，核对版本、跑该插件测试，用 npm Trusted Publishing 发布（不用令牌，自动附来源证明）；该版本已在 npm 上则跳过，所以尚未绑定 Trusted Publishing 的包可先由维护者在本机发布、再推标签。不移动已发布的标签，修复时发新版本。
 6. 建 Release：标题用插件名与版本，正文取该版本的变更记录。
 7. 核验官方 npm 的 `latest`、版本号与 `repository.directory`；在隔离的 Pi 目录（`PI_CODING_AGENT_DIR=<临时目录>`）里 `pi install npm:<包名>` 实装，确认能加载。
 8. 新插件首次发布：npm 上没有这个包时无法预先绑定 Trusted Publishing。由维护者在本机发布首个版本，再在 npmjs.com 该包的 Settings → Trusted Publisher 绑定 GitHub Actions（仓库 `fujingzhai/youxia-pi-plugins`，工作流 `publish.yml`），之后的版本都走标签。新建的绑定须在 2 天内完成一次发布，否则失效。包名被占用时另取名，不抢别人的名字。
