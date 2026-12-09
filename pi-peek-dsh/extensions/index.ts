@@ -3,7 +3,7 @@ import { isAbsolute, relative, sep } from "node:path";
 import { ToolExecutionComponent, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
 import { Text, replaceControlCharacters, stripTerminalSequences, truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
 
-import { installThoughts, shortTime } from "./thoughts.ts";
+import { installThoughts, shortTime, timerPrefix } from "./thoughts.ts";
 
 type Args = Record<string, unknown>;
 type Result = Parameters<ToolExecutionComponent["updateResult"]>[0];
@@ -59,11 +59,12 @@ function asCard(component: ToolExecutionComponent): Card | undefined {
 }
 
 const icons: Record<string, string> = {
-	read: "▤", write: "✐", edit: "✎", ls: "▱", find: "⌖", grep: "⌕",
-	bash: "❯", powershell: "❯", codemode: "</>", tool_search: "⚙",
-	web_search: "⌕", web_fetch: "◎", bgrun: "↗", bgtail: "≡", bggrep: "⌕",
-	bgstatus: "◉", bgclean: "⌫", ask_user_question: "?",
+	read: "📖", write: "📝", edit: "🖊️", ls: "📁", find: "🔍", grep: "🔎",
+	bash: "💻", powershell: "💻", codemode: "🧩", tool_search: "🧰",
+	web_search: "🌐", web_fetch: "📥",
+	ask_user_question: "❓",
 };
+const backgroundTools = new Set(["bgrun", "bgtail", "bggrep", "bgstatus", "bgkill", "bgclean"]);
 
 function clip(text: string, width: number, pad = false) {
 	// Pi inserts SGR 0 around the ellipsis. Clip plain text first, then paint the entire row.
@@ -76,6 +77,11 @@ function oneLine(value: unknown): string {
 	return replaceControlCharacters(stripTerminalSequences(head)).replace(/\s+/gu, " ").trim();
 }
 
+function toolLabel(name: string): string {
+	if (backgroundTools.has(name)) return "📋 " + name;
+	return Object.hasOwn(icons, name) ? icons[name] : "⚙️ " + oneLine(name);
+}
+
 function pathLabel(value: unknown, cwd: string) {
 	const path = oneLine(value);
 	if (!path || !isAbsolute(path)) return path;
@@ -85,34 +91,25 @@ function pathLabel(value: unknown, cwd: string) {
 	return path.startsWith(homedir() + sep) ? "~" + path.slice(homedir().length) : path;
 }
 
-function errorReason(result: Result) {
-	for (const block of result.content) {
-		if (block.type !== "text" || !block.text) continue;
-		const lines = block.text.slice(0, 3000).split(/[\r\n]+/);
-		for (const line of lines) {
-			const reason = oneLine(line);
-			if (reason && !/^(Script (failed|completed)|Wall time [\d.]+ seconds|Output:)$/i.test(reason)) return reason;
-		}
-	}
-	return "";
-}
-
 function scriptSummary(row: Card): string {
 	const calls = row.result?.details?.calls;
 	if (!Array.isArray(calls) || !calls.length) {
-		const comment = typeof row.args?.code === "string" &&
-			row.args.code.slice(0, 600).match(/^\s*\/\/\s*(?!\s*@options\b)([^\r\n]+)/i);
-		return comment ? oneLine(comment[1]) : "";
+		const code = typeof row.args?.code === "string" ? row.args.code.slice(0, 600).trimStart() : "";
+		const script = code.replace(/^\/\/[^\S\r\n]*@options\b[^\r\n]*/i, "").trimStart();
+		const [firstLine] = script.split(/[\r\n]/, 1);
+		return oneLine(firstLine.replace(/^\/\/\s*/, ""));
 	}
 	const last = calls[calls.length - 1];
 	const name = oneLine(last?.name);
-	const action = Object.hasOwn(icons, name) ? icons[name] : name;
+	const action = name ? toolLabel(name) : "";
 	// The native call log stores an abbreviated JSON string; a truncated one is still a valid log entry.
 	let target = "";
 	if (typeof last?.args === "string" && last.args.length <= 1000) {
 		try {
 			const args = JSON.parse(last.args);
-			target = pathLabel(args?.path ?? args?.file_path, row.cwd) || oneLine(args?.query);
+			target = backgroundTools.has(name)
+				? oneLine(args?.command) || oneLine(args?.id)
+				: pathLabel(args?.path ?? args?.file_path, row.cwd) || oneLine(args?.query);
 		} catch { /* Only the action name is available. */ }
 	}
 	const failed = calls.filter(call => call?.status === "error").length;
@@ -123,8 +120,7 @@ function scriptSummary(row: Card): string {
 function describe(row: Card): [string, string] {
 	const args = row.args ?? {};
 	const name = row.toolName;
-	const label = Object.hasOwn(icons, name) ? icons[name] : "◇ " + oneLine(name);
-	if (row.result?.isError) return [label, errorReason(row.result)];
+	const label = toolLabel(name);
 	if (name === "codemode") return [label, scriptSummary(row)];
 	const path = pathLabel(args.path ?? args.file_path, row.cwd);
 	if (name === "grep" || name === "find") return [label, [oneLine(args.pattern), path].filter(Boolean).join(" · ")];
@@ -136,23 +132,23 @@ function describe(row: Card): [string, string] {
 function timing(row: Card, starts: Map<string, number>) {
 	if (!row.isPartial) {
 		const ms = row.result?.durationMs;
-		if (typeof ms === "number" && Number.isFinite(ms) && ms >= 0) return "◷ " + shortTime(ms);
+		if (typeof ms === "number" && Number.isFinite(ms) && ms >= 0) return timerPrefix + shortTime(ms);
 		const first = row.result?.content[0];
 		const oldTime = row.toolName === "codemode" && first?.type === "text" &&
 			first.text?.match(/^Script (?:completed|failed)\nWall time (\d+(?:\.\d+)?) seconds\nOutput:\n$/);
-		return oldTime ? "◷ " + oldTime[1] + "s" : "◷ —";
+		return timerPrefix + (oldTime ? oldTime[1] + "s" : "—");
 	}
 	const start = starts.get(row.toolCallId);
 	if (start !== undefined) {
 		// The TUI also repaints for its spinner. Keep a quiet, once-per-second running clock.
 		const seconds = Math.floor((performance.now() - start) / 1000);
-		return "◷ " + shortTime(seconds * 1000, true);
+		return timerPrefix + shortTime(seconds * 1000, true);
 	}
 	if (typeof row.rendererState?.startedAt === "number") {
 		const seconds = Math.max(0, Math.floor((Date.now() - row.rendererState.startedAt) / 1000));
-		return "◷ " + shortTime(seconds * 1000, true);
+		return timerPrefix + shortTime(seconds * 1000, true);
 	}
-	return row.executionStarted ? "◷ …" : "◷ ···";
+	return timerPrefix + (row.executionStarted ? "…" : "···");
 }
 
 function cardBg(row: Card) {
@@ -166,7 +162,7 @@ function compactLines(row: Card, width: number, theme: Theme, starts: Map<string
 	const title = clip(label, available);
 	const remaining = Math.max(0, available - visibleWidth(title));
 	let subject = detail;
-	if (["read", "write", "edit", "ls"].includes(row.toolName) && !row.result?.isError &&
+	if (["read", "write", "edit", "ls"].includes(row.toolName) &&
 		visibleWidth(detail) + 1 > remaining) {
 		// Tool arguments may use either separator on Windows, so do not rely on path.sep here.
 		const trimmed = detail.replace(/[\\/]+$/, "");

@@ -1,6 +1,6 @@
 {
   "name": "pi-peek-dsh",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "DSH-style compact cards for Pi: folded tool calls and thinking blocks become two-line previews with live timing. Click to expand into the native view.",
   "keywords": [
     "pi-package",

@@ -5,9 +5,14 @@ import {
 	replaceControlCharacters,
 	stripTerminalSequences,
 	truncateToWidth,
+	visibleWidth,
 	wrapTextWithAnsi,
 	type Component,
 } from "@earendil-works/pi-tui";
+
+const thoughtIcon = "💭";
+const thoughtPrefixWidth = visibleWidth(thoughtIcon + " ");
+export const timerPrefix = "◷ ";
 
 type Message = Parameters<AssistantMessageComponent["updateContent"]>[0];
 type Times = Record<number, number>;
@@ -251,8 +256,8 @@ function closeBlock(clock: Clock, now: number) {
 }
 
 function settledTiming(indexes: number[], ms?: Times) {
-	if (!ms || !indexes.every(i => Number.isFinite(ms[i]) && ms[i] >= 0)) return "◷ —";
-	return "◷ " + shortTime(indexes.reduce((sum, i) => sum + ms[i], 0));
+	if (!ms || !indexes.every(i => Number.isFinite(ms[i]) && ms[i] >= 0)) return timerPrefix + "—";
+	return timerPrefix + shortTime(indexes.reduce((sum, i) => sum + ms[i], 0));
 }
 
 export function installThoughts(pi: ExtensionAPI, enabled: () => boolean, requestRender: () => void = () => {}) {
@@ -388,7 +393,7 @@ export function installThoughts(pi: ExtensionAPI, enabled: () => boolean, reques
 							const settledMs = ms ? slot.indexes.reduce((sum, i) => sum + (ms[i] ?? 0), 0) : 0;
 							const seconds = Math.floor((settledMs + Math.max(0, now - clock.open!.start)) / 1000);
 							clock.expandedTick = { settledMs, lastSecond: seconds };
-							time = "◷ " + shortTime(seconds * 1000, true);
+							time = timerPrefix + shortTime(seconds * 1000, true);
 						} else {
 							time = settledTiming(slot.indexes, ms);
 						}
@@ -399,31 +404,30 @@ export function installThoughts(pi: ExtensionAPI, enabled: () => boolean, reques
 						slot.region.child = slot.wrapper;
 						continue;
 					}
-					const icon = isOpen ? "✧" : "✦";
 					let body: string;
 					let time: string;
 					if (isOpen) {
 						const runKey = slot.indexes[0];
 						const settledMs = ms ? slot.indexes.reduce((sum, i) => sum + (ms[i] ?? 0), 0) : 0;
 						const raw = rawThinking(message, slot.indexes);
-						const stream = syncStream(clock.streams.get(runKey), raw, Math.max(0, available - 2), now);
+						const stream = syncStream(clock.streams.get(runKey), raw, Math.max(0, available - thoughtPrefixWidth), now);
 						stream.settledMs = settledMs;
 						stream.visible = true;
 						clock.streams.set(runKey, stream);
 						body = advanceStream(stream, now);
 						const seconds = Math.floor((settledMs + Math.max(0, now - clock.open!.start)) / 1000);
 						stream.lastSecond = seconds;
-						time = "◷ " + shortTime(seconds * 1000, true);
+						time = timerPrefix + shortTime(seconds * 1000, true);
 					} else {
 						slot.head ??= headPreview(message, slot.indexes);
 						body = slot.head;
 						time = settledTiming(slot.indexes, ms);
 					}
-					if (!slot.cache || slot.cache.width !== available || slot.cache.icon !== icon ||
+					if (!slot.cache || slot.cache.width !== available || slot.cache.icon !== thoughtIcon ||
 						slot.cache.body !== body || slot.cache.time !== time) {
-						const plain1 = clip(body ? icon + " " + body : icon, available);
+						const plain1 = clip(body ? thoughtIcon + " " + body : thoughtIcon, available);
 						const plain2 = clip(time, available);
-						slot.cache = { width: available, icon, body, time, plain1, plain2 };
+						slot.cache = { width: available, icon: thoughtIcon, body, time, plain1, plain2 };
 					}
 					const line1 = slot.cache.plain1 ? theme.fg("thinkingText", slot.cache.plain1) : "";
 					const line2 = slot.cache.plain2 ? theme.fg("dim", slot.cache.plain2) : "";

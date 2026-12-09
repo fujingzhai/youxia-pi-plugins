@@ -65,10 +65,10 @@ async function testThoughts() {
 	};
 	await fire("message_start", { message: thoughtMsg });
 	await event("thinking_start", 0);
-	assert.deepEqual(linesOf(box, 44), ["✧ a thought", "◷ 0s"]);
+	assert.deepEqual(linesOf(box, 44), ["💭 a thought", "◷ 0s"]);
 	thoughtMsg.content[0].thinking += " in progress";
 	await event("thinking_delta", 0);
-	assert.deepEqual(linesOf(box, 44), ["✧ a thought in progress", "◷ 0s"]);
+	assert.deepEqual(linesOf(box, 44), ["💭 a thought in progress", "◷ 0s"]);
 
 	// Multi-line + long paragraph soft-wrap scrolling while staying strictly 2 rows.
 	thoughtMsg.content[0].thinking += "\n第二行检查源码结构\n第三行确认两行点击区域都能正常展开和折叠并且超长中文段落也能自动软折行继续往后滚\n第四行最新思路";
@@ -77,7 +77,7 @@ async function testThoughts() {
 	for (let step = 0; step < 12; step++) {
 		const rows = linesOf(box, 44);
 		assert.equal(rows.length, 2);
-		assert.ok(rows[0].startsWith("✧ "));
+		assert.ok(rows[0].startsWith("💭 "));
 		assert.match(rows[1], /^◷ \d+s$/);
 		seen.add(rows[0]);
 		if (rows[0].includes("第四行最新思路")) break;
@@ -86,8 +86,8 @@ async function testThoughts() {
 	assert.ok(seen.size >= 4, `expected scrolled lines, got ${[...seen].join(" | ")}`);
 	assert.match(linesOf(box, 44)[0], /第四行最新思路/);
 	// Width change during streaming re-wraps safely without resetting to line 0.
-	assert.deepEqual(linesOf(box, 80), ["✧ 第四行最新思路", "◷ 0s"]);
-	assert.deepEqual(linesOf(box, 44), ["✧ 第四行最新思路", "◷ 0s"]);
+	assert.deepEqual(linesOf(box, 80), ["💭 第四行最新思路", "◷ 0s"]);
+	assert.deepEqual(linesOf(box, 44), ["💭 第四行最新思路", "◷ 0s"]);
 
 	// Live second ticker while thinking pauses.
 	const tickBefore = refreshes;
@@ -111,7 +111,7 @@ async function testThoughts() {
 	await event("thinking_end", 0);
 	const settledRows = linesOf(box, 80);
 	assert.equal(settledRows.length, 2);
-	assert.match(settledRows[0], /^✦ a thought in progress/);
+	assert.match(settledRows[0], /^💭 a thought in progress/);
 	assert.match(settledRows[1], /^◷ (?!0ms)[\d.]+(?:ms|s)$/);
 	const settled = paint();
 	const afterEndTicks = refreshes;
@@ -122,19 +122,19 @@ async function testThoughts() {
 
 	thoughtMsg.content.push({ type: "text", text: "Thinking..." }, { type: "thinking", thinking: "next thought" });
 	await event("thinking_delta", 2); // provider without a start or end event
-	assert.match(paint(), /✦ a thought in progress[\s\S]+◷ [\d.]+(?:ms|s)[\s\S]+Thinking\.\.\.[\s\S]+✧ next thought[\s\S]+◷ 0s/);
+	assert.match(paint(), /💭 a thought in progress[\s\S]+◷ [\d.]+(?:ms|s)[\s\S]+Thinking\.\.\.[\s\S]+💭 next thought[\s\S]+◷ 0s/);
 	await wait(20);
 	await event("toolcall_start", 3);
 	await fire("message_end", { message: thoughtMsg });
 	box.updateContent(thoughtMsg, false);
-	assert.equal((paint().match(/✦/g) ?? []).length, 2);
+	assert.equal((paint().match(/💭/g) ?? []).length, 2);
 	assert.equal((paint().match(/◷/g) ?? []).length, 2);
 	assert.match(paint(), /Thinking\.\.\./); // ordinary assistant text is untouched
 
 	// Both line 1 (preview) and line 2 (timer) of a folded thought toggle expand/collapse on click;
 	// expanded thoughts keep their "◷" duration row at the bottom and remain clickable to fold.
 	const rendered = box.render(80).map(plain);
-	const y1 = rendered.findIndex(line => line.includes("✦"));
+	const y1 = rendered.findIndex(line => line.includes("💭"));
 	const y2 = rendered.findIndex((line, i) => i > y1 && line.includes("◷"));
 	assert.equal(y2, y1 + 1);
 	for (const y of [y1, y2]) {
@@ -142,7 +142,7 @@ async function testThoughts() {
 		assert.match(paint(), /第四行最新思路[\s\S]+◷ (?!0ms)[\d.]+(?:ms|s)/);
 		const expandedEnd = box.render(80).map(plain).findIndex(line => line.includes("◷"));
 		assert.ok(click(box, expandedEnd)?.handled);
-		assert.equal((paint().match(/✦/g) ?? []).length, 2);
+		assert.equal((paint().match(/💭/g) ?? []).length, 2);
 	}
 
 	await fire("turn_end", { message: thoughtMsg, messageEntryId: "entry-1" });
@@ -152,13 +152,13 @@ async function testThoughts() {
 	const legacy = { role: "assistant", content: [{ type: "thinking", thinking: "legacy thought" }], stopReason: "stop", timestamp: Date.now() };
 	const old = new AssistantMessageComponent(legacy, true, undefined, undefined, 1, [], "old");
 	old.updateContent(structuredClone(legacy));
-	assert.deepEqual(linesOf(old, 80), ["✦ legacy thought", "◷ —"]);
+	assert.deepEqual(linesOf(old, 80), ["💭 legacy thought", "◷ —"]);
 
 	const sample = new AssistantMessageComponent({ ...thoughtMsg, content: [
 		{ type: "thinking", thinking: "\n先读\t摘要。\n" },
 		{ type: "thinking", thinking: "\x1b[31m再核对🧩原文。\x1b[0m" },
 	] }, true);
-	const fullLine = "✦ 先读 摘要。 再核对🧩原文。";
+	const fullLine = "💭 先读 摘要。 再核对🧩原文。";
 	const fit = visibleWidth(fullLine) + 2;
 	for (const width of [fit, fit - 1, 10, 3, 2, 1, fit + 5]) {
 		const lines = linesOf(sample, width);
@@ -177,17 +177,17 @@ async function testThoughts() {
 	initTheme("dark");
 
 	const narrow = () => sample.render(10).map(plain);
-	const previewRow = narrow().findIndex(line => line.includes("✦"));
+	const previewRow = narrow().findIndex(line => line.includes("💭"));
 	assert.ok(click(sample, previewRow + 1, 10)?.handled);
 	assert.ok(narrow().filter(line => line.trim()).length > 2);
 	assert.ok(click(sample, previewRow, 10)?.handled);
 	assert.ok(narrow()[previewRow].trim().endsWith("…"));
 
 	await peek.commands.get("peek").handler("", ctx);
-	assert.ok(!paint().includes("✦"));
+	assert.ok(!paint().includes("💭"));
 	assert.ok(!paint().includes("◷"));
 	await peek.commands.get("peek").handler("", ctx);
-	assert.match(paint(), /✦[\s\S]+◷/);
+	assert.match(paint(), /💭[\s\S]+◷/);
 }
 
 await fire("session_start", {}, { ...ctx, mode: "rpc" });
@@ -196,7 +196,7 @@ await fire("session_start");
 try {
 	const read = card("read", { path: "/很长的目录/资料/文件😀.md" });
 	read.updateResult(result("完整的读取结果"));
-	assert.match(two(read)[0], /^▤/);
+	assert.match(two(read)[0], /^📖/);
 	assert.ok(!two(read)[0].endsWith("…"));
 	assert.equal(click(read, 0), undefined);
 	for (const width of [0, 1, 2, 13, 24, 38, 80, 150]) two(read, width);
@@ -205,6 +205,9 @@ try {
 	const winRead = card("read", { path: "C:\\很长的目录\\资料\\文件😀.md" });
 	winRead.updateResult(result("完整的读取结果"));
 	assert.match(two(winRead, 27)[0], /…\\文件😀\.md/);
+	const winReadTitle = two(winRead, 27)[0];
+	winRead.updateResult(result("文件读取失败", 800, true));
+	assert.deepEqual(two(winRead, 27, "toolErrorBg"), [winReadTitle, "◷ 800ms"]);
 	assert.equal(click(read, 0, 80, "drag"), undefined);
 	assert.equal(click(read, 0, 80, "click", "right"), undefined);
 	for (const y of [1, 2]) {
@@ -218,7 +221,7 @@ try {
 		two(read);
 	}
 	read.setOutputPad(0);
-	assert.ok(plain(read.render(80)[1]).startsWith("▤"));
+	assert.ok(plain(read.render(80)[1]).startsWith("📖"));
 	const dark = read.render(80);
 	initTheme("light");
 	assert.notDeepEqual(read.render(80), dark);
@@ -245,20 +248,20 @@ try {
 	assert.ok(refreshes > before);
 	assert.match(two(bash, 80, "toolPendingBg")[1], /◷ \d+s/);
 	await fire("tool_execution_end", { toolCallId: "bash-id" });
-	bash.updateResult(result("permission denied", 67100, true));
-	assert.deepEqual(two(bash, 42, "toolErrorBg"), ["❯ permission denied", "◷ 1m 7s"]);
+	bash.updateResult(result("first line of output\npermission denied", 67100, true));
+	assert.deepEqual(two(bash, 42, "toolErrorBg"), ["💻 echo newest", "◷ 1m 7s"]);
 	bash.setExpanded(true);
 	const bashExpanded = bash.render(42);
 	const bashExpandedText = bashExpanded.map(plain).join("\n");
 	assert.equal(bashExpanded.length, native.call(bash, 42).length);
-	assert.match(bashExpandedText, /◷ 1m 7s/);
+	assert.match(bashExpandedText, /first line of output[\s\S]+permission denied[\s\S]+◷ 1m 7s/);
 	assert.ok(!bashExpandedText.includes("Took"));
 	bash.setExpanded(false);
 
 	const code = card("codemode", { code: "text(42);\n".repeat(50) });
 	const calls = [{ name: "read", args: '{"path":"notes.md"}', status: "error" }];
 	code.updateResult({ ...result("end-of-output", 207), details: { calls } });
-	assert.match(two(code)[0], /×1 · ✗1 · ▤ notes.md/);
+	assert.match(two(code)[0], /×1 · ✗1 · 📖 notes.md/);
 	code.setExpanded(true);
 	const codeExpanded = code.render(80);
 	const codeExpandedText = codeExpanded.map(plain).join("\n");
@@ -267,12 +270,24 @@ try {
 	assert.ok(!codeExpandedText.includes("Took"));
 	assert.equal((codeExpandedText.match(/◷/g) ?? []).length, 1);
 	code.setExpanded(false);
+	const codeTitle = two(code)[0];
+	code.updateResult({ ...result("script output before failure", 207, true), details: { calls } });
+	assert.deepEqual(two(code, 80, "toolErrorBg"), [codeTitle, "◷ 207ms"]);
+	const earlyFailure = card("codemode", { code: "\n// @options: {}\r\n\r\nconst test = ;\ntext(test);" });
+	earlyFailure.updateResult(result("SyntaxError: Unexpected token", 10, true));
+	assert.deepEqual(two(earlyFailure, 80, "toolErrorBg"), ["🧩 const test = ;", "◷ 10ms"]);
+	const commented = card("codemode", { code: "// 查看两份文件\ntext(42);" });
+	assert.equal(two(commented, 80, "toolPendingBg")[0], "🧩 查看两份文件");
 	code.updateResult({ content: [{ type: "text", text: "Script completed\nWall time 0.21 seconds\nOutput:\n" }], isError: false });
 	assert.equal(two(code)[1], "◷ 0.21s");
 	code.setExpanded(true);
 	assert.match(code.render(80).map(plain).join("\n"), /◷ 0\.21s/);
 	assert.equal((code.render(80).map(plain).join("\n").match(/◷/g) ?? []).length, 1);
 	code.setExpanded(false);
+	code.updateResult({ ...result("nested background output"), details: {
+		calls: [{ name: "bgtail", args: '{"id":"job-1"}', status: "ok" }],
+	} });
+	assert.equal(two(code)[0], "🧩 ×1 · 📋 bgtail job-1");
 
 	const nativeTimed = new Set(["bash", "powershell", "codemode"]);
 	for (const [name, renderer] of Object.entries(renderers)) {
@@ -294,9 +309,39 @@ try {
 			assert.equal(out.length, raw.length + 2);
 		}
 	}
+	for (const [name, icon] of Object.entries({
+		write: "📝", edit: "🖊️", ls: "📁", find: "🔍", grep: "🔎",
+		powershell: "💻", tool_search: "🧰", ask_user_question: "❓",
+	})) {
+		const item = card(name, { path: "sample.txt", query: "example" });
+		item.updateResult(result("done"));
+		assert.ok(two(item)[0].startsWith(icon + " "));
+		two(item, 13);
+	}
+	const search = card("web_search", { query: "example search" });
+	search.updateResult(result("search output"));
+	assert.deepEqual(two(search), ["🌐 example search", "◷ 800ms"]);
+	const fetch = card("web_fetch", { url: "https://example.com/page" });
+	fetch.updateResult(result("fetch error", 800, true));
+	assert.deepEqual(two(fetch, 80, "toolErrorBg"), ["📥 https://example.com/page", "◷ 800ms"]);
+	for (const [name, args, summary] of [
+		["bgrun", { command: "npm test" }, " npm test"],
+		["bgtail", { id: "job-1" }, " job-1"],
+		["bggrep", { id: "job-1", pattern: "done" }, " job-1"],
+		["bgstatus", { id: "job-1" }, " job-1"],
+		["bgkill", { id: "job-1" }, " job-1"],
+		["bgclean", {}, ""],
+	]) {
+		const item = card(name, args);
+		const failed = name === "bgkill";
+		item.updateResult(result("job output", 800, failed));
+		const bg = failed ? "toolErrorBg" : "toolSuccessBg";
+		assert.deepEqual(two(item, 80, bg), [`📋 ${name}${summary}`, "◷ 800ms"]);
+		two(item, 8, bg);
+	}
 	const other = card("mcp__demo__lookup", { query: "an example query" });
 	other.updateResult({ content: [], isError: false });
-	assert.equal(two(other)[1], "◷ —");
+	assert.deepEqual(two(other), ["⚙️ mcp__demo__lookup an example query", "◷ —"]);
 	other.setExpanded(true);
 	assert.match(other.render(80).map(plain).join("\n"), /an example query[\s\S]+◷ —/);
 
@@ -342,7 +387,7 @@ assert.equal(probedRenders, 1);
 await peek.commands.get("peek").handler("", widgetCtx);
 assert.equal(probedRenders, 2);
 const replay = new AssistantMessageComponent(thoughtMsg, true, undefined, undefined, 1, [], "entry-1");
-assert.match(replay.render(80).map(plain).join("\n"), /✦ a thought in progress[\s\S]+◷ [\d.]+(?:ms|s)/);
+assert.match(replay.render(80).map(plain).join("\n"), /💭 a thought in progress[\s\S]+◷ [\d.]+(?:ms|s)/);
 await fire("session_shutdown");
 assert.equal(ToolExecutionComponent.prototype.render, native);
 console.log("Pi Peek · 渲染、交互、计时、滚动、主题、图片及会话生命周期检查通过");
