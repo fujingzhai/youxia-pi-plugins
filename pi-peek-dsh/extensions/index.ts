@@ -59,12 +59,15 @@ function asCard(component: ToolExecutionComponent): Card | undefined {
 }
 
 const icons: Record<string, string> = {
-	read: "📖", write: "📝", edit: "🖊️", ls: "📁", find: "🔍", grep: "🔎",
+	read: "📖", write: "✏️", edit: "📝", ls: "📁", find: "🔦", grep: "🔎",
 	bash: "💻", powershell: "💻", codemode: "🧩", tool_search: "🧰",
 	web_search: "🌐", web_fetch: "📥",
 	ask_user_question: "❓",
 };
-const backgroundTools = new Set(["bgrun", "bgtail", "bggrep", "bgstatus", "bgkill", "bgclean"]);
+// Background jobs: green notebook to start or inspect, red notebook to stop or clean up.
+const backgroundTools: Record<string, string> = {
+	bgrun: "📗", bgstatus: "📗", bgtail: "📗", bggrep: "📗", bgkill: "📕", bgclean: "📕",
+};
 
 function clip(text: string, width: number, pad = false) {
 	// Pi inserts SGR 0 around the ellipsis. Clip plain text first, then paint the entire row.
@@ -78,7 +81,7 @@ function oneLine(value: unknown): string {
 }
 
 function toolLabel(name: string): string {
-	if (backgroundTools.has(name)) return "📋 " + name;
+	if (Object.hasOwn(backgroundTools, name)) return backgroundTools[name] + " " + name;
 	return Object.hasOwn(icons, name) ? icons[name] : "⚙️ " + oneLine(name);
 }
 
@@ -107,7 +110,7 @@ function scriptSummary(row: Card): string {
 	if (typeof last?.args === "string" && last.args.length <= 1000) {
 		try {
 			const args = JSON.parse(last.args);
-			target = backgroundTools.has(name)
+			target = Object.hasOwn(backgroundTools, name)
 				? oneLine(args?.command) || oneLine(args?.id)
 				: pathLabel(args?.path ?? args?.file_path, row.cwd) || oneLine(args?.query);
 		} catch { /* Only the action name is available. */ }

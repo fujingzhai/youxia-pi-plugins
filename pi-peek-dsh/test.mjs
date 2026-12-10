@@ -304,7 +304,7 @@ try {
 	code.updateResult({ ...result("nested background output"), details: {
 		calls: [{ name: "bgtail", args: '{"id":"job-1"}', status: "ok" }],
 	} });
-	assert.equal(two(code)[0], "🧩 ×1 · 📋 bgtail job-1");
+	assert.equal(two(code)[0], "🧩 ×1 · 📗 bgtail job-1");
 
 	const nativeTimed = new Set(["bash", "powershell", "codemode"]);
 	for (const [name, renderer] of Object.entries(renderers)) {
@@ -327,7 +327,7 @@ try {
 		}
 	}
 	for (const [name, icon] of Object.entries({
-		write: "📝", edit: "🖊️", ls: "📁", find: "🔍", grep: "🔎",
+		write: "✏️", edit: "📝", ls: "📁", find: "🔦", grep: "🔎",
 		powershell: "💻", tool_search: "🧰", ask_user_question: "❓",
 	})) {
 		const item = card(name, { path: "sample.txt", query: "example" });
@@ -353,7 +353,8 @@ try {
 		const failed = name === "bgkill";
 		item.updateResult(result("job output", 800, failed));
 		const bg = failed ? "toolErrorBg" : "toolSuccessBg";
-		assert.deepEqual(two(item, 80, bg), [`📋 ${name}${summary}`, "◷ 800ms"]);
+		const book = name === "bgkill" || name === "bgclean" ? "📕" : "📗";
+		assert.deepEqual(two(item, 80, bg), [`${book} ${name}${summary}`, "◷ 800ms"]);
 		two(item, 8, bg);
 	}
 	const other = card("mcp__demo__lookup", { query: "an example query" });
