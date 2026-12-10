@@ -148,6 +148,23 @@ async function testThoughts() {
 	await fire("turn_end", { message: thoughtMsg, messageEntryId: "entry-1" });
 	assert.equal(savedEntries.at(-1)?.data.messageId, "entry-1");
 
+	// Another extension's message_end handler returns a copy (e.g. a cost correction). Pi writes the copy
+	// back into the object the TUI holds, so this extension sees a different object than the TUI paints.
+	// Like agent-core, every event carries a fresh shallow copy and message_end carries the final object.
+	const partial = { role: "assistant", content: [{ type: "thinking", thinking: "priced thought" }], stopReason: "stop", timestamp: Date.now() + 1 };
+	const live = new AssistantMessageComponent(undefined, true);
+	await fire("message_start", { message: { ...partial } });
+	live.updateContent({ ...partial }, true);
+	await fire("message_update", { message: { ...partial }, assistantMessageEvent: { type: "thinking_start", contentIndex: 0 } });
+	await wait(15);
+	await fire("message_update", { message: { ...partial }, assistantMessageEvent: { type: "thinking_end", contentIndex: 0 } });
+	const held = { ...partial };
+	await fire("message_end", { message: { ...held, usage: { cost: { total: 2 } } } });
+	live.updateContent(held, false);
+	assert.match(linesOf(live, 80)[1], /^◷ (?!0ms)[\d.]+(?:ms|s)$/);
+	await fire("turn_end", { message: held, messageEntryId: "entry-priced" });
+	assert.match(linesOf(live, 80)[1], /^◷ (?!0ms)[\d.]+(?:ms|s)$/);
+
 	// Deserialized legacy message without per-block timing still shows two lines with "◷ —".
 	const legacy = { role: "assistant", content: [{ type: "thinking", thinking: "legacy thought" }], stopReason: "stop", timestamp: Date.now() };
 	const old = new AssistantMessageComponent(legacy, true, undefined, undefined, 1, [], "old");

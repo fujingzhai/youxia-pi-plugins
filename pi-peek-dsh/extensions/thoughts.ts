@@ -263,6 +263,16 @@ function settledTiming(indexes: number[], ms?: Times) {
 export function installThoughts(pi: ExtensionAPI, enabled: () => boolean, requestRender: () => void = () => {}) {
 	const byEntry = new Map<string, Times>();
 	let messages = new WeakMap<Message, Clock>();
+	// A message_end handler may return a copy (e.g. to correct the cost). Pi writes it back into the
+	// object the TUI holds, so later handlers see a different object. The timestamp survives the copy.
+	const byStamp = new Map<number, Clock>();
+	function remember(message: Message, clock: Clock) {
+		messages.set(message, clock);
+		if (Number.isFinite(message.timestamp)) byStamp.set(message.timestamp, clock);
+	}
+	function clockOf(message: Message) {
+		return messages.get(message) ?? (Number.isFinite(message.timestamp) ? byStamp.get(message.timestamp) : undefined);
+	}
 	let current: Clock | undefined;
 	let unhook: (() => void) | undefined;
 	let tick: ReturnType<typeof setInterval> | undefined;
@@ -305,11 +315,11 @@ export function installThoughts(pi: ExtensionAPI, enabled: () => boolean, reques
 		if (!unhook || message.role !== "assistant") return;
 		stopTick();
 		current = { ms: {}, streams: new Map() };
-		messages.set(message, current);
+		remember(message, current);
 	});
 	pi.on("message_update", ({ message, assistantMessageEvent: event }) => {
 		if (!current || message.role !== "assistant" || !("contentIndex" in event)) return;
-		messages.set(message, current);
+		remember(message, current);
 		const now = performance.now();
 		const index = event.contentIndex;
 		if (event.type === "thinking_start" || event.type === "thinking_delta") {
@@ -329,11 +339,11 @@ export function installThoughts(pi: ExtensionAPI, enabled: () => boolean, reques
 		closeBlock(current, performance.now());
 		current.streams.clear();
 		stopTick();
-		messages.set(message, current);
+		remember(message, current);
 	});
 	pi.on("turn_end", (event) => {
 		if (!current || event.message.role !== "assistant") return;
-		const clock = messages.get(event.message) ?? current;
+		const clock = clockOf(event.message) ?? current;
 		closeBlock(clock, performance.now());
 		clock.streams.clear();
 		current = undefined;
@@ -373,7 +383,7 @@ export function installThoughts(pi: ExtensionAPI, enabled: () => boolean, reques
 				slots = findSlots(view, message);
 				layouts.set(children, slots);
 			}
-			const clock = messages.get(message);
+			const clock = clockOf(message);
 			if (clock) {
 				clock.expandedTick = undefined;
 				for (const stream of clock.streams.values()) stream.visible = false;
@@ -451,6 +461,7 @@ export function installThoughts(pi: ExtensionAPI, enabled: () => boolean, reques
 		current = undefined;
 		stopTick();
 		byEntry.clear();
+		byStamp.clear();
 		messages = new WeakMap();
 	});
 }
