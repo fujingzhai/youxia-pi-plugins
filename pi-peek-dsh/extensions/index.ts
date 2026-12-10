@@ -3,6 +3,7 @@ import { isAbsolute, relative, sep } from "node:path";
 import { ToolExecutionComponent, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
 import { Text, replaceControlCharacters, stripTerminalSequences, truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
 
+import { HANDOVER_MS, handsOver, nativeOf, patched } from "./handover.ts";
 import { installThoughts, shortTime, timerPrefix } from "./thoughts.ts";
 
 type Args = Record<string, unknown>;
@@ -219,6 +220,7 @@ function captureUi(ui: unknown): Card["ui"] | undefined {
 export default function piPeek(pi: ExtensionAPI) {
 	let enabled = true;
 	let restore: (() => void) | undefined;
+	let retiring = false;
 	let display: Card["ui"] | undefined;
 	installThoughts(pi, () => enabled, () => display?.requestRender());
 	const starts = new Map<string, number>();
@@ -243,10 +245,12 @@ export default function piPeek(pi: ExtensionAPI) {
 
 	pi.on("session_start", (_event, ctx) => {
 		if (ctx.mode !== "tui" || restore) return;
+		retiring = false;
 		display ??= captureUi(ctx.ui);
 		const proto = ToolExecutionComponent.prototype;
-		const render = proto.render;
-		const mouse = proto.handleMouse;
+		const render = nativeOf(proto.render);
+		const mouse = nativeOf(proto.handleMouse);
+		let theme = ctx.ui.theme;
 		let active = true;
 		const cache = new WeakMap<Card, {
 			width: number; pad: number; colors: Theme["colors"]; result: Result; lines: string[];
@@ -259,7 +263,8 @@ export default function piPeek(pi: ExtensionAPI) {
 			const row = active && enabled ? asCard(this) : undefined;
 			if (!row) return render.call(this, width);
 			display = row.ui;
-			const theme = ctx.ui.theme;
+			// The old ctx throws once its session is replaced: keep the last theme during the handover.
+			if (!retiring) theme = ctx.ui.theme;
 			const colors = theme.colors;
 			if (row.expanded) {
 				if (row.argsPending) (this as unknown as { updateDisplay?: () => void }).updateDisplay?.();
@@ -300,21 +305,27 @@ export default function piPeek(pi: ExtensionAPI) {
 			return { handled: true, target: { component: this, originX: event.screenX - event.x,
 				originY: event.screenY - event.y, width: event.width, height: event.height } };
 		};
-		proto.render = foldedRender;
-		proto.handleMouse = foldedMouse;
+		proto.render = patched(foldedRender, render);
+		proto.handleMouse = patched(foldedMouse, mouse);
 		restore = () => {
 			active = false;
 			if (proto.render === foldedRender) proto.render = render;
 			if (proto.handleMouse === foldedMouse) proto.handleMouse = mouse;
 		};
 	});
-	pi.on("session_shutdown", () => {
-		restore?.();
+	pi.on("session_shutdown", (event) => {
+		const undo = restore;
 		restore = undefined;
-		display = undefined;
-		enabled = true;
 		starts.clear();
 		stopClock();
+		if (undo && handsOver(event)) {
+			retiring = true;
+			setTimeout(undo, HANDOVER_MS).unref();
+			return;
+		}
+		undo?.();
+		display = undefined;
+		enabled = true;
 	});
 	pi.registerCommand("peek", {
 		description: "切换 Pi Peek 两行工具卡与原生预览（当前会话）",

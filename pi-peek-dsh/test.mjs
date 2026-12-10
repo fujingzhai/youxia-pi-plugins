@@ -408,4 +408,38 @@ const replay = new AssistantMessageComponent(thoughtMsg, true, undefined, undefi
 assert.match(replay.render(80).map(plain).join("\n"), /💭 a thought in progress[\s\S]+◷ [\d.]+(?:ms|s)/);
 await fire("session_shutdown");
 assert.equal(ToolExecutionComponent.prototype.render, native);
+
+// /new, /resume, /fork, /reload: Pi unloads extensions before it clears the old chat and loads them again.
+// The old chat keeps the folded cards (no native relayout, no flash) until the next runtime takes over.
+const nativeThought = AssistantMessageComponent.prototype.render;
+let stale = false;
+const oldCtx = { mode: "tui", sessionManager: ctx.sessionManager,
+	get ui() { if (stale) throw new Error("This extension ctx is stale"); return ui; } };
+await fire("session_start", {}, oldCtx);
+const kept = card("bash", { command: "echo 交接" });
+kept.updateResult(result("交接中"));
+two(kept);
+const oldPatch = ToolExecutionComponent.prototype.render;
+await fire("session_shutdown", { reason: "new" });
+stale = true;
+assert.equal(ToolExecutionComponent.prototype.render, oldPatch);
+assert.notEqual(AssistantMessageComponent.prototype.render, nativeThought);
+two(kept);
+new AssistantMessageComponent(thoughtMsg, true).render(80);
+const { extensions: [next] } = await loadExtensions([join(here, "extensions", "index.ts")], here);
+for (const handler of next.handlers.get("session_start") ?? []) await handler({ type: "session_start", reason: "new" }, ctx);
+assert.notEqual(ToolExecutionComponent.prototype.render, oldPatch);
+two(kept);
+assert.match(new AssistantMessageComponent(thoughtMsg, true).render(80).map(plain).join("\n"), /💭/);
+for (const handler of next.handlers.get("session_shutdown") ?? []) await handler({ type: "session_shutdown", reason: "quit" }, ctx);
+assert.equal(ToolExecutionComponent.prototype.render, native);
+assert.equal(AssistantMessageComponent.prototype.render, nativeThought);
+// No next runtime (the package was removed before /reload): the old patch steps down by itself.
+stale = false;
+await fire("session_start", {}, oldCtx);
+await fire("session_shutdown", { reason: "reload" });
+assert.notEqual(ToolExecutionComponent.prototype.render, native);
+await wait(5100);
+assert.equal(ToolExecutionComponent.prototype.render, native);
+assert.equal(AssistantMessageComponent.prototype.render, nativeThought);
 console.log("Pi Peek · 渲染、交互、计时、滚动、主题、图片及会话生命周期检查通过");

@@ -9,6 +9,7 @@ import {
 	wrapTextWithAnsi,
 	type Component,
 } from "@earendil-works/pi-tui";
+import { HANDOVER_MS, handsOver, nativeOf, patched } from "./handover.ts";
 
 const thoughtIcon = "💭";
 const thoughtPrefixWidth = visibleWidth(thoughtIcon + " ");
@@ -275,6 +276,7 @@ export function installThoughts(pi: ExtensionAPI, enabled: () => boolean, reques
 	}
 	let current: Clock | undefined;
 	let unhook: (() => void) | undefined;
+	let retiring = false;
 	let tick: ReturnType<typeof setInterval> | undefined;
 
 	function stopTick() {
@@ -363,6 +365,7 @@ export function installThoughts(pi: ExtensionAPI, enabled: () => boolean, reques
 	});
 	pi.on("session_start", (_event, ctx) => {
 		if (ctx.mode !== "tui" || unhook) return;
+		retiring = false;
 		for (const entry of ctx.sessionManager.getEntries()) {
 			if (entry.type !== "custom" || entry.customType !== entryType) continue;
 			const record = entry.data as { messageId?: string; ms?: Times } | undefined;
@@ -370,7 +373,8 @@ export function installThoughts(pi: ExtensionAPI, enabled: () => boolean, reques
 				byEntry.set(record.messageId, record.ms);
 		}
 		const proto = AssistantMessageComponent.prototype;
-		const native = proto.render;
+		const native = nativeOf(proto.render);
+		let theme: Theme = ctx.ui.theme;
 		const layouts = new WeakMap<Component[], Slot[]>();
 		let active = true;
 		function paint(this: AssistantMessageComponent, width: number) {
@@ -390,7 +394,7 @@ export function installThoughts(pi: ExtensionAPI, enabled: () => boolean, reques
 			}
 			if (!slots.length) return native.call(this, width);
 			const ms = clock?.ms ?? (view.messageId ? byEntry.get(view.messageId) : undefined);
-			const theme: Theme = ctx.ui.theme;
+			if (!retiring) theme = ctx.ui.theme;
 			const pad = Math.min(view.outputPad, Math.max(0, Math.floor((width - 1) / 2)));
 			const available = Math.max(0, width - 2 * pad);
 			const now = clock?.open ? performance.now() : 0;
@@ -449,17 +453,24 @@ export function installThoughts(pi: ExtensionAPI, enabled: () => boolean, reques
 				for (const slot of slots) slot.region.child = slot.original;
 			}
 		}
-		proto.render = paint;
+		proto.render = patched(paint, native);
 		unhook = () => {
 			active = false;
 			if (proto.render === paint) proto.render = native;
 		};
 	});
-	pi.on("session_shutdown", () => {
-		unhook?.();
+	pi.on("session_shutdown", (event) => {
+		const undo = unhook;
 		unhook = undefined;
 		current = undefined;
 		stopTick();
+		if (undo && handsOver(event)) {
+			// Keep the timings: the old chat still paints through this patch until the next runtime takes over.
+			retiring = true;
+			setTimeout(undo, HANDOVER_MS).unref();
+			return;
+		}
+		undo?.();
 		byEntry.clear();
 		byStamp.clear();
 		messages = new WeakMap();
