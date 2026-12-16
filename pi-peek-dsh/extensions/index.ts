@@ -68,7 +68,12 @@ const icons: Record<string, string> = {
 // Background jobs: green notebook to start or inspect, red notebook to stop or clean up.
 const backgroundTools: Record<string, string> = {
 	bgrun: "📗", bgstatus: "📗", bgtail: "📗", bggrep: "📗", bgkill: "📕", bgclean: "📕",
+	bg_run: "📗", bg_status: "📗", bg_kill: "📕",
 };
+
+function backgroundDetail(args: Args | undefined): string {
+	return oneLine(args?.name) || oneLine(args?.command) || oneLine(args?.id);
+}
 
 function clip(text: string, width: number, pad = false) {
 	// Pi inserts SGR 0 around the ellipsis. Clip plain text first, then paint the entire row.
@@ -112,7 +117,7 @@ function scriptSummary(row: Card): string {
 		try {
 			const args = JSON.parse(last.args);
 			target = Object.hasOwn(backgroundTools, name)
-				? oneLine(args?.command) || oneLine(args?.id)
+				? backgroundDetail(args)
 				: pathLabel(args?.path ?? args?.file_path, row.cwd) || oneLine(args?.query);
 		} catch { /* Only the action name is available. */ }
 	}
@@ -126,6 +131,7 @@ function describe(row: Card): [string, string] {
 	const name = row.toolName;
 	const label = toolLabel(name);
 	if (name === "codemode") return [label, scriptSummary(row)];
+	if (Object.hasOwn(backgroundTools, name)) return [label, backgroundDetail(args)];
 	const path = pathLabel(args.path ?? args.file_path, row.cwd);
 	if (name === "grep" || name === "find") return [label, [oneLine(args.pattern), path].filter(Boolean).join(" · ")];
 	const detail = oneLine(args.description) || path || oneLine(args.query) || oneLine(args.url) ||

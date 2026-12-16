@@ -305,6 +305,10 @@ try {
 		calls: [{ name: "bgtail", args: '{"id":"job-1"}', status: "ok" }],
 	} });
 	assert.equal(two(code)[0], "🧩 ×1 · 📗 bgtail job-1");
+	code.updateResult({ ...result("nested pi-background output"), details: {
+		calls: [{ name: "bg_run", args: '{"command":"pytest -q","name":"unit tests"}', status: "ok" }],
+	} });
+	assert.equal(two(code)[0], "🧩 ×1 · 📗 bg_run unit tests");
 
 	const nativeTimed = new Set(["bash", "powershell", "codemode"]);
 	for (const [name, renderer] of Object.entries(renderers)) {
@@ -348,12 +352,17 @@ try {
 		["bgstatus", { id: "job-1" }, " job-1"],
 		["bgkill", { id: "job-1" }, " job-1"],
 		["bgclean", {}, ""],
+		["bg_run", { command: "pytest -q", name: "unit tests" }, " unit tests"],
+		["bg_run", { command: "npm test" }, " npm test"],
+		["bg_status", { id: "bg1" }, " bg1"],
+		["bg_status", {}, ""],
+		["bg_kill", { id: "bg1" }, " bg1"],
 	]) {
 		const item = card(name, args);
-		const failed = name === "bgkill";
+		const failed = name === "bgkill" || name === "bg_kill";
 		item.updateResult(result("job output", 800, failed));
 		const bg = failed ? "toolErrorBg" : "toolSuccessBg";
-		const book = name === "bgkill" || name === "bgclean" ? "📕" : "📗";
+		const book = name === "bgkill" || name === "bgclean" || name === "bg_kill" ? "📕" : "📗";
 		assert.deepEqual(two(item, 80, bg), [`${book} ${name}${summary}`, "◷ 800ms"]);
 		two(item, 8, bg);
 	}
