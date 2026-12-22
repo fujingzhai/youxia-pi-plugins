@@ -25,7 +25,11 @@ type Card = {
 	toolDefinition?: { renderShell?: string };
 	rendererState?: { startedAt?: number };
 	resultRendererComponent?: { children?: Component[] };
-	childLines?: { width: number; parts: string[][] };
+	childLines?: {
+		width: number;
+		parts?: string[][];
+		entries?: ({ kind: "lines"; lines: string[] } | { kind: "nested"; childLines: { height: number } })[];
+	};
 	ui: { requestRender(): void };
 };
 
@@ -186,12 +190,22 @@ function compactLines(row: Card, width: number, theme: Theme, starts: Map<string
 	return ["", theme.bg(bg, pad + line1 + pad), theme.bg(bg, pad + line2 + pad)];
 }
 
+// Pi 1.11 keeps nested containers unflattened. Read their height without rendering again.
+function childHeight(layout: NonNullable<Card["childLines"]>, index: number) {
+	const entry = layout.entries?.[index];
+	if (entry?.kind === "nested") return entry.childLines.height;
+	if (entry?.kind === "lines") return entry.lines.length;
+	return layout.parts?.[index]?.length;
+}
+
 function withExpandedTiming(row: Card, lines: string[], width: number, theme: Theme, timeText: string) {
 	if (!lines.length || width <= 0 || row.toolDefinition?.renderShell === "self") return lines;
-	const parts = row.childLines?.width === width ? row.childLines.parts : undefined;
-	if (!parts || parts.length < 2 || parts[1].length < 2) return lines;
-	const cardStart = parts[0].length;
-	const cardEnd = cardStart + parts[1].length - 1;
+	const layout = row.childLines;
+	if (!layout || layout.width !== width) return lines;
+	const cardStart = childHeight(layout, 0);
+	const cardHeight = childHeight(layout, 1);
+	if (cardStart === undefined || cardHeight === undefined || cardHeight < 2) return lines;
+	const cardEnd = cardStart + cardHeight - 1;
 	if (cardEnd >= lines.length) return lines;
 	for (let i = cardEnd; i >= cardStart; i--) {
 		const trimmed = stripTerminalSequences(lines[i]).trim();
