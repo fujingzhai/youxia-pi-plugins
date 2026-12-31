@@ -11,7 +11,7 @@
 
 ## 修改与验证
 
-1. 只修改本次涉及的插件。全局装好 Pi（`npm install -g @earendil-works/pi-coding-agent`），在根目录运行 `npm run check`：逐个跑插件测试、核对文档与打包内容。清单来自 Git 已跟踪的 `pi-*/package.json`，新插件先 `git add` 再检查。
+1. 只修改本次涉及的插件。全局装好 Pi（`npm install -g @earendil-works/pi-coding-agent`），首次或锁文件变化后先运行 `npm ci --prefix pi-subscription-qoder`，在根目录运行 `npm run check`：逐个跑插件测试、核对文档与打包内容。清单来自 Git 已跟踪的 `pi-*/package.json`，新插件先 `git add` 再检查。
 2. 影响界面渲染、输入或鼠标的改动，在真实终端里装上试一遍（`pi -e ./<插件>/extensions/index.ts`，或按本地路径安装）；CI 通过不等于界面已验证。
 3. 插件依赖 Pi 未公开的内部结构时，在 README「限制」写明已测试的 Pi 版本；Pi 升级后重跑检查。
 

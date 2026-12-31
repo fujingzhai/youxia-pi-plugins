@@ -26,5 +26,7 @@ jobs:
       # 测试加载全局安装的 Pi，与本地开发环境一致。
       - name: 安装最新版 Pi
         run: npm install --global @earendil-works/pi-coding-agent
+      - name: 安装 Qoder 构建与测试依赖
+        run: npm ci --prefix pi-subscription-qoder --ignore-scripts
       - name: 校验清单、文档、测试及打包内容
         run: npm run check

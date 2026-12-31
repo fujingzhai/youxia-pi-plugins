@@ -8,6 +8,7 @@
 |---|---|---|
 | [pi-conversation-outline](pi-conversation-outline) | 0.2.13 | 全屏对话区右侧的大纲轨：每轮提问一根刻度，悬停预览，点击跳回原对话 |
 | [pi-peek-dsh](pi-peek-dsh) | 0.1.6 | 仿 DSH 的两行卡片：折叠的工具卡和思考块只显示做了什么、用了多久，点击展开原生视图 |
+| [pi-subscription-qoder](pi-subscription-qoder) | 0.7.1 | 在 Pi 中使用 Qoder 订阅，连续读图遇到 413 时自动压缩并续跑 |
 | [pi-zh-slash](pi-zh-slash) | 0.1.4 | 用顿号「、」打 Pi 命令：`、设置` → `/settings`，补全显示中文别名 |
 
 用法、兼容范围与限制见各插件目录。
@@ -20,6 +21,7 @@
 pi install npm:pi-conversation-outline
 pi install npm:pi-peek-dsh
 pi install npm:pi-zh-slash
+pi install npm:pi-subscription-qoder
 ```
 
 装完 `/reload` 或新开会话。也可以先 `pi -e npm:<包名>` 只在这一次启动里试用，不写入设置。
@@ -42,6 +44,7 @@ pi install npm:pi-zh-slash
 pi install npm:pi-conversation-outline@0.2.13
 pi install npm:pi-peek-dsh@0.1.6
 pi install npm:pi-zh-slash@0.1.4
+pi install npm:pi-subscription-qoder@0.7.1
 ```
 
 ### 本地链接（开发／定制）
@@ -51,6 +54,8 @@ git clone https://github.com/fujingzhai/youxia-pi-plugins.git
 pi install ./youxia-pi-plugins/pi-zh-slash
 # 换成需要的插件子目录；不要安装合集根目录。
 ```
+
+从 `pi-provider-qoder` 迁移时请先移除旧包。Qoder 的本地开发版另需构建，详见[使用说明](pi-subscription-qoder/README.md)。
 
 本地路径直接加载、不复制，改完 `/reload` 即生效；请勿移走或删除该目录。更新前保存自己的改动，再 `git pull --ff-only`。
 
@@ -64,10 +69,10 @@ Pi 的 git 来源只能整仓安装，不能选子目录，所以本合集不提
 
 - [维护约定](CONTRIBUTING.md) · [合集变更](CHANGELOG.md) · [问题反馈](https://github.com/fujingzhai/youxia-pi-plugins/issues)
 - 各插件独立版本、独立标签 `<插件名>@<版本>`，变更记录在各自目录的 `CHANGELOG.md`。不为新增插件或只改说明强制升级其他插件。
-- 检查：装好 Pi（`npm install -g @earendil-works/pi-coding-agent`）后在根目录执行 `npm run check`，校验清单、安装与更新说明、变更记录、测试及打包内容。CI 在 Linux、macOS、Windows 上用 Node 24 和最新版 Pi 运行；不等于三个平台都做过界面实测。
+- 检查：装好 Pi（`npm install -g @earendil-works/pi-coding-agent`）后先执行 `npm ci --prefix pi-subscription-qoder`，再在根目录执行 `npm run check`，校验清单、安装与更新说明、变更记录、测试及打包内容。CI 在 Linux、macOS、Windows 上用 Node 24 和最新版 Pi 运行；不等于三个平台都做过界面实测。
 - `pi-conversation-outline`、`pi-zh-slash` 原先各有独立仓库，现已存档；完整提交历史与旧标签已并入本仓库（`v0.1.2` 改名为 `pi-zh-slash@0.1.2`，余同）。npm 包名不变，已安装的照常更新。
 - 报错请提供 Pi／系统／插件版本、安装来源及复现步骤；不要上传密钥、完整会话或私人配置。
 
 ## 许可
 
-MIT。
+MIT。`pi-subscription-qoder` 基于 simonsmh/pi-provider-qoder 独立维护，详见[上游声明](pi-subscription-qoder/UPSTREAM.md)。

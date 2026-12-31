@@ -6,7 +6,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "check": "node scripts/check.mjs",
-    "test": "node pi-conversation-outline/test.mjs && node pi-peek-dsh/test.mjs && node pi-zh-slash/test.mjs"
+    "test": "node pi-conversation-outline/test.mjs && node pi-peek-dsh/test.mjs && node pi-zh-slash/test.mjs && node pi-subscription-qoder/test.mjs"
   },
   "license": "MIT"
 }

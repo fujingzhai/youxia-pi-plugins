@@ -1,0 +1,77 @@
+{
+  "name": "pi-subscription-qoder",
+  "version": "0.7.1",
+  "description": "在 Pi 中使用 Qoder 订阅，支持国内站与国际站、连续读图、请求过大时自动压缩恢复。",
+  "type": "module",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "qoder",
+    "ai",
+    "provider"
+  ],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "UPSTREAM.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "esbuild src/index.ts src/provider.ts --bundle --platform=node --format=esm --outdir=dist --external:@earendil-works/*",
+    "typecheck": "tsc --noEmit",
+    "test": "node test.mjs",
+    "test:unit": "vitest run --maxWorkers=2",
+    "prepare": "npm run build",
+    "prepack": "npm run build"
+  },
+  "pi": {
+    "extensions": [
+      "./dist/index.js"
+    ]
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@earendil-works/pi-tui": "1.12.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "@types/node": "^24.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fujingzhai/youxia-pi-plugins.git",
+    "directory": "pi-subscription-qoder"
+  },
+  "bugs": {
+    "url": "https://github.com/fujingzhai/youxia-pi-plugins/issues"
+  },
+  "homepage": "https://github.com/fujingzhai/youxia-pi-plugins/tree/main/pi-subscription-qoder#readme",
+  "overrides": {
+    "undici": "8.12.4",
+    "cross-spawn": "7.1.2",
+    "minimatch": "11.0.9"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-ai": {
+      "optional": true
+    },
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    }
+  }
+}

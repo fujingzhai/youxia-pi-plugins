@@ -48,6 +48,11 @@ for (const name of plugins) {
   assert(manifest.keywords?.includes('pi-package'), `${name}: 缺少 pi-package 关键词（pi.dev 插件库据此收录）`)
   assert.equal(manifest.repository?.url, `git+${REPO}.git`)
   assert.equal(manifest.repository?.directory, name, `${name}: repository.directory 须为 ${name}`)
+  if (manifest.scripts?.build) {
+    for (const task of ['build', 'typecheck', 'test:unit']) {
+      if (manifest.scripts[task]) process.stdout.write(run([process.env.npm_execpath, 'run', task], directory))
+    }
+  }
   const extensions = manifest.pi?.extensions
   assert(Array.isArray(extensions) && extensions.length > 0, `${name}: 缺少 pi.extensions`)
   for (const entry of extensions) assert(existsSync(join(directory, entry)), `${name}: 入口 ${entry} 不存在`)
@@ -82,6 +87,7 @@ for (const name of plugins) {
   for (const required of ['package.json', 'README.md', 'LICENSE', 'CHANGELOG.md', ...extensions]) {
     assert(packedPaths.has(required.replace(/^\.\//, '')), `${name}: 打包缺少 ${required}`)
   }
+  if (name === 'pi-subscription-qoder') assert(packedPaths.has('dist/provider.js'), '缺少 Pi Roam 使用的入口')
   for (const file of packed.files) {
     assert(!/(^|\/)(?:node_modules|\.git|\.env)(?:\/|$)|(^|\/)test\.mjs$/.test(file.path), `${name}: 包含不应分发的文件 ${file.path}`)
     const content = read(join(directory, file.path))

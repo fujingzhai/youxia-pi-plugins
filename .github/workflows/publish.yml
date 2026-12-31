@@ -40,6 +40,10 @@ jobs:
       - name: 安装最新版 Pi
         if: steps.tag.outputs.exists != 'true'
         run: npm install --global @earendil-works/pi-coding-agent
+      - name: 构建并验证 Qoder
+        if: steps.tag.outputs.exists != 'true' && steps.tag.outputs.name == 'pi-subscription-qoder'
+        working-directory: pi-subscription-qoder
+        run: npm ci && npm run typecheck && npm run test:unit
       - name: 测试
         if: steps.tag.outputs.exists != 'true'
         working-directory: ${{ steps.tag.outputs.name }}
